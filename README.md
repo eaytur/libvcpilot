@@ -48,8 +48,7 @@ GCC 13 or Clang 19, or anything newer.
 ## What to know
 
 - **Laptop screens** support brightness only. Everything else returns
-  `not_supported`. This part has not been tested on a real laptop screen yet.
-  A screen that is turned off, for example by a closed lid, is not listed.
+  `not_supported`. A screen that is turned off, for example by a closed lid, is not listed.
 - **WARNING: power commands can hang a monitor.** After `standby()` or
   `power_off()` some monitors cannot be woken by software, and some stop
   reacting even to their own button. Cut the monitor's power at the wall for a
@@ -57,7 +56,8 @@ GCC 13 or Clang 19, or anything newer.
 - **A dark monitor may disappear.** Some monitors disconnect from Windows in
   standby or when off. Calls then return `monitor_gone` until it is back; the
   same `Monitor` object keeps working afterwards.
-- **Calls block**, often for tens of milliseconds. In a UI, call from a worker
+- **Calls block**, often for tens of milliseconds, and for a few seconds when a
+  monitor does not answer and the library retries. In a UI, call from a worker
   thread. Commands to the same monitor take turns.
 - **The first power command is slower**, because it reads the monitor's list of
   capabilities. A program that must be quick, for example during shutdown,

@@ -49,9 +49,10 @@ GCC 13 or Clang 19, or anything newer.
 
 - **Laptop screens** support brightness only. Everything else returns
   `not_supported`.
-- **A dark monitor may need its button.** After `power_off()`, and on some
-  monitors after `standby()` too, software cannot wake the monitor again. Test
-  yours with `python tests/hardware/probe_power.py` before relying on it.
+- **WARNING: power commands can hang a monitor.** After `standby()` or
+  `power_off()` some monitors cannot be woken by software, and some stop
+  reacting even to their own button. Cut the monitor's power at the wall for a
+  few minutes to reset it. Do not send commands to a monitor while it is dark.
 - **A dark monitor may disappear.** Some monitors disconnect from Windows in
   standby or when off. Calls then return `monitor_gone` until it is back; the
   same `Monitor` object keeps working afterwards.
@@ -104,8 +105,6 @@ back. These options go further:
 
 | Option | Effect |
 | --- | --- |
-| `--power` | Standby for five seconds, then wake |
-| `--full-off` | Full power off; you may need the monitor's button |
 | `--switch-input 0x11` | Switch to HDMI 1 and back |
 
 ### Add a platform

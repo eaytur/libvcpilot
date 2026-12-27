@@ -80,13 +80,20 @@ The unit tests use simulated monitors, so they run on Windows and Linux.
 These change real settings, so they only run when you start them. Run them
 before each release.
 
-```
-pip install nanobind pytest
-cmake --preset python
+In the "Developer Command Prompt for VS":
+
+```bat
+py -m venv build\venv
+build\venv\Scripts\activate.bat
+python -m pip install nanobind pytest
+cmake --preset python -DPython_EXECUTABLE=%CD:\=/%/build/venv/Scripts/python.exe
 cmake --build --preset python
-$env:PYTHONPATH = "build/python/bindings/python/Release"
+set PYTHONPATH=build/python/bindings/python/Release
 python -m pytest tests/hardware -v
 ```
+
+`Python_EXECUTABLE` matters when several Python versions are installed, because
+CMake may otherwise pick one that does not have nanobind.
 
 By default they change brightness, contrast and volume slightly and put them
 back. These options go further:

@@ -51,6 +51,9 @@ GCC 13 or Clang 19, or anything newer.
   `not_supported`.
 - **`standby()` and `power_off()` differ.** After `power_off()` some monitors
   cannot be woken by software and need their power button.
+- **A dark monitor may disappear.** Some monitors disconnect from Windows in
+  standby or when off. Calls then return `monitor_gone` until it is back; the
+  same `Monitor` object keeps working afterwards.
 - **Calls block**, often for tens of milliseconds. In a UI, call from a worker
   thread. Commands to the same monitor take turns.
 - **The first power command is slower**, because it reads the monitor's list of

@@ -6,6 +6,7 @@
 #include "vcp.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <map>
 #include <mutex>
 #include <optional>
@@ -22,18 +23,23 @@ std::unexpected<Error> fail(Errc code, std::string message) {
 }
 
 /// The same monitor can be listed twice, giving two Monitor objects. They
-/// must still take turns, so the lock belongs to the ID and not the object.
-std::shared_ptr<std::mutex> mutex_for(const std::string& id) {
+/// must still take turns, so this belongs to the ID and not the object.
+struct Line {
+    std::mutex mutex;
+    std::chrono::steady_clock::time_point last_command{};
+};
+
+std::shared_ptr<Line> line_to(const std::string& id) {
     static std::mutex guard;
-    static std::map<std::string, std::weak_ptr<std::mutex>> mutexes;
+    static std::map<std::string, std::weak_ptr<Line>> lines;
     const std::lock_guard lock(guard);
-    auto& slot = mutexes[id];
-    auto mutex = slot.lock();
-    if (!mutex) {
-        mutex = std::make_shared<std::mutex>();
-        slot = mutex;
+    auto& slot = lines[id];
+    auto line = slot.lock();
+    if (!line) {
+        line = std::make_shared<Line>();
+        slot = line;
     }
-    return mutex;
+    return line;
 }
 
 }  // namespace
@@ -43,7 +49,7 @@ struct Monitor::Impl {
     std::unique_ptr<Device> device;
     MonitorInfo info;
     Options options;
-    std::shared_ptr<std::mutex> mutex;
+    std::shared_ptr<Line> line;
 
     bool capabilities_loaded = false;
     std::optional<Capabilities> capabilities;
@@ -56,21 +62,31 @@ struct Monitor::Impl {
         return fail(Errc::not_supported, info.id + " does not support " + std::string(what));
     }
 
+    /// Every command goes through here, to keep the gap between them.
+    template <class Call>
+    auto send(Call call) {
+        if (!built_in()) std::this_thread::sleep_until(line->last_command + options.command_gap);
+        auto result = call(*device);
+        line->last_command = std::chrono::steady_clock::now();
+        return result;
+    }
+
+    Result<void> write(std::uint8_t code, std::uint16_t value) {
+        return send([&](Device& to) { return to.write(code, value); });
+    }
+
     template <class Call>
     auto with_retries(Call call) {
-        auto result = call();
-        auto delay = options.retry_delay;
+        auto result = send(call);
         for (int i = 0; i < options.retries && !result &&
                         result.error().code == Errc::communication_failed; ++i) {
-            std::this_thread::sleep_for(delay);
-            delay *= 2;
-            result = call();
+            result = send(call);
         }
         return result;
     }
 
     Result<VcpValue> read(std::uint8_t code) {
-        auto value = with_retries([&] { return device->read(code); });
+        auto value = with_retries([&](Device& from) { return from.read(code); });
         if (value) {
             offered[code] = true;
             maximums[code] = value->maximum;
@@ -93,7 +109,7 @@ struct Monitor::Impl {
 
     const std::optional<Capabilities>& load_capabilities() {
         if (!capabilities_loaded) {
-            const auto text = with_retries([&] { return device->capabilities(); });
+            const auto text = with_retries([](Device& from) { return from.capabilities(); });
             if (text) capabilities = parse_capabilities(*text);
             capabilities_loaded = true;
         }
@@ -124,7 +140,7 @@ struct Monitor::Impl {
         if (!available) return std::unexpected(available.error());
         if (!*available || maximums[code] == 0) return not_supported(name);
         const auto raw = static_cast<std::uint16_t>((percent * maximums[code] + 50) / 100);
-        return with_retries([&] { return device->write(code, raw); });
+        return with_retries([&](Device& to) { return to.write(code, raw); });
     }
 
     Result<void> set_power(std::uint8_t state, std::string_view name) {
@@ -139,7 +155,7 @@ struct Monitor::Impl {
                 return not_supported(name);
             }
         }
-        return device->write(vcp::power, state);
+        return write(vcp::power, state);
     }
 };
 
@@ -163,7 +179,7 @@ Monitor::~Monitor() = default;
 const MonitorInfo& Monitor::info() const noexcept { return impl_->info; }
 
 Result<bool> Monitor::supports(Feature feature) const {
-    const std::lock_guard lock(*impl_->mutex);
+    const std::lock_guard lock(impl_->line->mutex);
     switch (feature) {
         case Feature::brightness: return impl_->offers(vcp::brightness);
         case Feature::contrast: return impl_->offers(vcp::contrast);
@@ -176,37 +192,37 @@ Result<bool> Monitor::supports(Feature feature) const {
 }
 
 Result<int> Monitor::brightness() const {
-    const std::lock_guard lock(*impl_->mutex);
+    const std::lock_guard lock(impl_->line->mutex);
     return impl_->percent(vcp::brightness, "brightness");
 }
 
 Result<void> Monitor::set_brightness(int percent) {
-    const std::lock_guard lock(*impl_->mutex);
+    const std::lock_guard lock(impl_->line->mutex);
     return impl_->set_percent(vcp::brightness, percent, "brightness");
 }
 
 Result<int> Monitor::contrast() const {
-    const std::lock_guard lock(*impl_->mutex);
+    const std::lock_guard lock(impl_->line->mutex);
     return impl_->percent(vcp::contrast, "contrast");
 }
 
 Result<void> Monitor::set_contrast(int percent) {
-    const std::lock_guard lock(*impl_->mutex);
+    const std::lock_guard lock(impl_->line->mutex);
     return impl_->set_percent(vcp::contrast, percent, "contrast");
 }
 
 Result<int> Monitor::volume() const {
-    const std::lock_guard lock(*impl_->mutex);
+    const std::lock_guard lock(impl_->line->mutex);
     return impl_->percent(vcp::volume, "volume");
 }
 
 Result<void> Monitor::set_volume(int percent) {
-    const std::lock_guard lock(*impl_->mutex);
+    const std::lock_guard lock(impl_->line->mutex);
     return impl_->set_percent(vcp::volume, percent, "volume");
 }
 
 Result<std::uint8_t> Monitor::input() const {
-    const std::lock_guard lock(*impl_->mutex);
+    const std::lock_guard lock(impl_->line->mutex);
     if (impl_->built_in()) return impl_->not_supported("input selection");
     const auto value = impl_->read(vcp::input);
     if (!value) return std::unexpected(value.error());
@@ -214,45 +230,45 @@ Result<std::uint8_t> Monitor::input() const {
 }
 
 Result<void> Monitor::set_input(std::uint8_t source) {
-    const std::lock_guard lock(*impl_->mutex);
+    const std::lock_guard lock(impl_->line->mutex);
     const auto available = impl_->offers(vcp::input);
     if (!available) return std::unexpected(available.error());
     if (!*available) return impl_->not_supported("input selection");
-    return impl_->device->write(vcp::input, source);
+    return impl_->write(vcp::input, source);
 }
 
 Result<void> Monitor::standby() {
-    const std::lock_guard lock(*impl_->mutex);
+    const std::lock_guard lock(impl_->line->mutex);
     return impl_->set_power(vcp::power_standby, "standby");
 }
 
 Result<void> Monitor::power_off() {
-    const std::lock_guard lock(*impl_->mutex);
+    const std::lock_guard lock(impl_->line->mutex);
     return impl_->set_power(vcp::power_off, "full power off");
 }
 
 Result<void> Monitor::power_on() {
-    const std::lock_guard lock(*impl_->mutex);
+    const std::lock_guard lock(impl_->line->mutex);
     if (impl_->built_in()) return impl_->not_supported("power control");
     // No support check: a sleeping monitor may obey but not answer questions.
-    return impl_->device->write(vcp::power, vcp::power_on);
+    return impl_->write(vcp::power, vcp::power_on);
 }
 
 Result<VcpValue> Monitor::read_raw_vcp(std::uint8_t code) const {
-    const std::lock_guard lock(*impl_->mutex);
+    const std::lock_guard lock(impl_->line->mutex);
     if (impl_->built_in()) return impl_->not_supported("raw VCP access");
     return impl_->read(code);
 }
 
 Result<void> Monitor::write_raw_vcp(std::uint8_t code, std::uint16_t value) {
-    const std::lock_guard lock(*impl_->mutex);
+    const std::lock_guard lock(impl_->line->mutex);
     if (impl_->built_in()) return impl_->not_supported("raw VCP access");
-    return impl_->device->write(code, value);
+    return impl_->write(code, value);
 }
 
 Result<std::vector<Monitor>> list_monitors(Options options) {
-    if (options.retries < 0 || options.retry_delay.count() < 0) {
-        return fail(Errc::invalid_argument, "retries and retry_delay must not be negative");
+    if (options.retries < 0 || options.command_gap.count() < 0) {
+        return fail(Errc::invalid_argument, "options must not be negative");
     }
     auto devices = enumerate_devices();
     if (!devices) return std::unexpected(devices.error());
@@ -272,7 +288,7 @@ Result<std::vector<Monitor>> list_monitors(Options options) {
                       .kind = (*devices)[i]->kind()};
         impl->device = std::move((*devices)[i]);
         impl->options = options;
-        impl->mutex = mutex_for(ids[i]);
+        impl->line = line_to(ids[i]);
         monitors.push_back(Monitor(std::move(impl)));
     }
     return monitors;

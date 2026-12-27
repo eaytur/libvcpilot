@@ -64,10 +64,14 @@ struct VcpValue {
 struct Options {
     /// Extra attempts after a communication failure. Applies to reads and to
     /// brightness, contrast and volume. Everything else is sent once.
-    int retries = 5;
-    /// Wait before the first extra attempt. Doubles each time, because busy
-    /// monitors can stay silent for a second: by default up to 1.55 s in all.
-    std::chrono::milliseconds retry_delay{50};
+    ///
+    /// The default is high because some monitors lose track of the exchange and
+    /// only recover after a number of further commands, however long you wait.
+    /// A Samsung LS27DG30X needs seven, at times twice in a row.
+    int retries = 15;
+    /// Quiet time between two commands to the same external monitor, retries
+    /// included. Some monitors reject a command that comes too soon.
+    std::chrono::milliseconds command_gap{50};
 };
 
 /// One monitor. All calls block, and may be made from several threads:

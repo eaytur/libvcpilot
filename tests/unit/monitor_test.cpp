@@ -11,7 +11,9 @@ using Writes = std::vector<fake::Write>;
 
 namespace {
 
-constexpr Options fast{.retries = 3, .retry_delay = std::chrono::milliseconds{0}};
+using namespace std::chrono_literals;
+
+constexpr Options fast{.retries = 3, .command_gap = 0ms};
 
 Monitor only(std::shared_ptr<fake::FakeMonitor> monitor, Options options = fast) {
     fake::connect({std::move(monitor)});
@@ -229,14 +231,11 @@ TEST_CASE("reads and adjustments are retried") {
     CHECK(code_of(monitor.brightness()) == Errc::communication_failed);
 }
 
-TEST_CASE("the wait between retries doubles") {
-    using namespace std::chrono_literals;
+TEST_CASE("the default retries outlast a monitor that fails fourteen times in a row") {
     const auto fake = fake::external_monitor();
-    const auto monitor = only(fake, {.retries = 3, .retry_delay = 10ms});
-    fake->fail_next = 3;
-    const auto start = std::chrono::steady_clock::now();
+    const auto monitor = only(fake, {.command_gap = 0ms});
+    fake->fail_next = 14;
     CHECK(monitor.brightness() == 75);
-    CHECK(std::chrono::steady_clock::now() - start >= 70ms);  // 10 + 20 + 40
 }
 
 TEST_CASE("retries can be turned off") {
@@ -273,6 +272,18 @@ TEST_CASE("an unplugged monitor is reported without retrying") {
     CHECK(code_of(monitor.brightness()) == Errc::monitor_gone);
     CHECK(fake->calls == 1);
     CHECK(code_of(monitor.set_brightness(10)) == Errc::monitor_gone);
+}
+
+TEST_CASE("commands to one monitor keep their distance, even from two listings") {
+    const auto fake = fake::external_monitor();
+    const Options spaced{.retries = 0, .command_gap = 20ms};
+    auto first = only(fake, spaced);
+    auto second = only(fake, spaced);
+    const auto start = std::chrono::steady_clock::now();
+    REQUIRE(first.brightness());
+    REQUIRE(second.brightness());
+    REQUIRE(first.power_on());
+    CHECK(std::chrono::steady_clock::now() - start >= 40ms);
 }
 
 TEST_CASE("commands to one monitor never overlap, even from two listings") {

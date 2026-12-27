@@ -56,8 +56,8 @@ GCC 13 or Clang 19, or anything newer.
 - **A dark monitor may disappear.** Some monitors disconnect from Windows in
   standby or when off. Calls then return `monitor_gone` until it is back; the
   same `Monitor` object keeps working afterwards.
-- **Calls block**, often for tens of milliseconds, and for a few seconds when a
-  monitor does not answer and the library retries. In a UI, call from a worker
+- **Calls block**, often for tens of milliseconds, and for about two seconds when
+  a monitor does not answer and the library retries. In a UI, call from a worker
   thread. Commands to the same monitor take turns.
 - **The first power command is slower**, because it reads the monitor's list of
   capabilities. A program that must be quick, for example during shutdown,

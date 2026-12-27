@@ -229,6 +229,16 @@ TEST_CASE("reads and adjustments are retried") {
     CHECK(code_of(monitor.brightness()) == Errc::communication_failed);
 }
 
+TEST_CASE("the wait between retries doubles") {
+    using namespace std::chrono_literals;
+    const auto fake = fake::external_monitor();
+    const auto monitor = only(fake, {.retries = 3, .retry_delay = 10ms});
+    fake->fail_next = 3;
+    const auto start = std::chrono::steady_clock::now();
+    CHECK(monitor.brightness() == 75);
+    CHECK(std::chrono::steady_clock::now() - start >= 70ms);  // 10 + 20 + 40
+}
+
 TEST_CASE("retries can be turned off") {
     const auto fake = fake::external_monitor();
     const auto monitor = only(fake, {.retries = 0});

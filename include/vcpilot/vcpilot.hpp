@@ -64,7 +64,9 @@ struct VcpValue {
 struct Options {
     /// Extra attempts after a communication failure. Applies to reads and to
     /// brightness, contrast and volume. Everything else is sent once.
-    int retries = 3;
+    int retries = 5;
+    /// Wait before the first extra attempt. Doubles each time, because busy
+    /// monitors can stay silent for a second: by default up to 1.55 s in all.
     std::chrono::milliseconds retry_delay{50};
 };
 

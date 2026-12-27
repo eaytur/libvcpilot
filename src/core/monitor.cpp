@@ -59,9 +59,11 @@ struct Monitor::Impl {
     template <class Call>
     auto with_retries(Call call) {
         auto result = call();
+        auto delay = options.retry_delay;
         for (int i = 0; i < options.retries && !result &&
                         result.error().code == Errc::communication_failed; ++i) {
-            std::this_thread::sleep_for(options.retry_delay);
+            std::this_thread::sleep_for(delay);
+            delay *= 2;
             result = call();
         }
         return result;

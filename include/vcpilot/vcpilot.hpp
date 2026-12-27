@@ -94,7 +94,8 @@ public:
     VCPILOT_API Result<std::uint8_t> input() const;
     VCPILOT_API Result<void> set_input(std::uint8_t source);
 
-    /// Screen dark. The monitor normally wakes when it receives a signal.
+    /// Screen dark. Many monitors wake when they receive a signal, but some
+    /// treat this like power_off() and need the physical button.
     VCPILOT_API Result<void> standby();
     /// Like pressing the power button. Some monitors cannot be woken by
     /// software afterwards and need the physical button.

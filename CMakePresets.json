@@ -1,0 +1,22 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "dev",
+      "binaryDir": "${sourceDir}/build/dev",
+      "cacheVariables": { "VCPILOT_BUILD_TESTS": "ON", "VCPILOT_WARNINGS_AS_ERRORS": "ON" }
+    },
+    {
+      "name": "python",
+      "binaryDir": "${sourceDir}/build/python",
+      "cacheVariables": { "VCPILOT_BUILD_TESTS": "OFF", "VCPILOT_BUILD_PYTHON": "ON", "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "dev", "configurePreset": "dev", "configuration": "Debug" },
+    { "name": "python", "configurePreset": "python", "configuration": "Release" }
+  ],
+  "testPresets": [
+    { "name": "dev", "configurePreset": "dev", "configuration": "Debug", "output": { "outputOnFailure": true } }
+  ]
+}

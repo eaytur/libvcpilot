@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake --preset dev
+      - run: cmake --build --preset dev --parallel
+      - run: ctest --preset dev
+
+  conan-package:
+    strategy:
+      fail-fast: false
+      matrix:
+        shared: ["False", "True"]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install "conan>=2,<3"
+      - run: conan profile detect
+      - run: conan create . -s compiler.cppstd=23 -o "libvcpilot/*:shared=${{ matrix.shared }}"
+
+  # Builds the module for Windows, and checks it on Linux with simulated
+  # monitors. Real monitors are tested by hand, see the README.
+  python-module:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install nanobind pytest
+      - run: cmake --preset python
+      - run: cmake --build --preset python --parallel
+      - if: runner.os == 'Linux'
+        run: python -m pytest tests/hardware
+        env:
+          PYTHONPATH: build/python/bindings/python

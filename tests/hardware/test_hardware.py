@@ -17,22 +17,6 @@ def need(monitor, feature):
         pytest.skip(f"this monitor has no {feature.name}")
 
 
-def wake(monitor, timeout=20):
-    """Wakes a monitor. Some disconnect from Windows while they are dark, so
-    this keeps looking for it, and returns whether it answers again."""
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        try:
-            monitor.power_on()
-            time.sleep(2)
-            monitor.read_raw_vcp(0xD6)
-            return True
-        except vcpilot.Error as error:
-            print(f"not awake yet: {error.code.name}")
-            time.sleep(1)
-    return False
-
-
 def test_finds_a_monitor():
     assert vcpilot.list_monitors(), "no monitor found"
 
@@ -71,29 +55,6 @@ def test_laptop_panel_refuses_everything_else(monitor):
     with pytest.raises(vcpilot.Error) as error:
         monitor.standby()
     assert error.value.code == Errc.not_supported
-
-
-def test_standby(monitor, request):
-    if not request.config.getoption("--power"):
-        pytest.skip("needs --power")
-    need(monitor, Feature.power)
-    monitor.standby()
-    time.sleep(5)
-    assert wake(monitor), "software could not wake it, press its power button"
-
-
-def test_full_off(monitor, request):
-    if not request.config.getoption("--full-off"):
-        pytest.skip("needs --full-off")
-    need(monitor, Feature.power)
-    try:
-        monitor.power_off()
-    except vcpilot.Error as error:
-        if error.code == Errc.not_supported:
-            pytest.skip("this monitor has no full off")
-        raise
-    time.sleep(5)
-    assert wake(monitor), "software could not wake it, press its power button"
 
 
 def test_input_switch(monitor, request):

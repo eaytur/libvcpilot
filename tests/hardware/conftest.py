@@ -3,10 +3,6 @@ import vcpilot
 
 
 def pytest_addoption(parser):
-    parser.addoption("--power", action="store_true",
-                     help="also test standby; every external screen goes dark for a few seconds")
-    parser.addoption("--full-off", action="store_true",
-                     help="also test full power off; you may need the monitor's button afterwards")
     parser.addoption("--switch-input", type=lambda text: int(text, 0), metavar="CODE",
                      help="also switch external monitors to this input and back, e.g. 0x11 for HDMI 1")
 

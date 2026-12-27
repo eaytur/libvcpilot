@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -124,7 +125,7 @@ Identity identify(const Target& target) {
     return identity;
 }
 
-using Handles = std::vector<HANDLE>;
+using Handles = std::vector<PhysicalMonitor>;
 
 BOOL CALLBACK collect_handles(HMONITOR monitor, HDC, LPRECT, LPARAM parameter) {
     auto& handles = *reinterpret_cast<std::map<std::wstring, Handles>*>(parameter);
@@ -138,29 +139,29 @@ BOOL CALLBACK collect_handles(HMONITOR monitor, HDC, LPRECT, LPARAM parameter) {
     std::vector<PHYSICAL_MONITOR> physical(count);
     if (GetPhysicalMonitorsFromHMONITOR(monitor, count, physical.data())) {
         for (const auto& item : physical) {
-            handles[info.szDevice].push_back(item.hPhysicalMonitor);
+            handles[info.szDevice].emplace_back(item.hPhysicalMonitor);
         }
     }
     return TRUE;
 }
 
-}  // namespace
-}  // namespace windows
+struct Connected {
+    Target target;
+    std::optional<PhysicalMonitor> handle;  ///< Empty for a built-in panel.
+};
 
-Result<std::vector<std::unique_ptr<Device>>> enumerate_devices() {
-    using namespace windows;
-
-    const auto targets = active_targets();
+Result<std::vector<Connected>> connected_monitors() {
+    auto targets = active_targets();
     if (!targets) return std::unexpected(targets.error());
 
     std::map<std::wstring, Handles> handles;
     EnumDisplayMonitors(nullptr, nullptr, collect_handles, reinterpret_cast<LPARAM>(&handles));
 
-    std::vector<std::unique_ptr<Device>> devices;
-    std::map<std::wstring, std::vector<const Target*>> by_display;
-    for (const auto& target : *targets) by_display[target.display].push_back(&target);
+    std::map<std::wstring, std::vector<Target>> by_display;
+    for (auto& target : *targets) by_display[target.display].push_back(std::move(target));
 
-    for (const auto& [display, shown] : by_display) {
+    std::vector<Connected> connected;
+    for (auto& [display, shown] : by_display) {
         Handles& found = handles[display];
         // Usually one of each. In duplicate mode one display has several, and
         // Windows does not say which handle is which; both lists follow the
@@ -168,19 +169,41 @@ Result<std::vector<std::unique_ptr<Device>>> enumerate_devices() {
         // the wrong monitor, so external ones are left out.
         const bool matched = found.size() == shown.size();
         for (std::size_t i = 0; i < shown.size(); ++i) {
-            const Target& target = *shown[i];
-            if (target.built_in) {
-                devices.push_back(make_laptop_panel(target.instance, identify(target)));
+            if (shown[i].built_in) {
+                connected.push_back({std::move(shown[i]), std::nullopt});
             } else if (matched) {
-                devices.push_back(
-                    make_external_monitor(std::exchange(found[i], nullptr), identify(target)));
+                connected.push_back({std::move(shown[i]), std::move(found[i])});
             }
         }
     }
-    for (const auto& [display, unused] : handles) {
-        for (const HANDLE handle : unused) {
-            if (handle) DestroyPhysicalMonitor(handle);
-        }
+    return connected;
+}
+
+}  // namespace
+
+std::optional<PhysicalMonitor> open_physical_monitor(const std::wstring& instance) {
+    auto connected = connected_monitors();
+    if (!connected) return std::nullopt;
+    for (auto& monitor : *connected) {
+        if (monitor.target.instance == instance) return std::move(monitor.handle);
+    }
+    return std::nullopt;
+}
+
+}  // namespace windows
+
+Result<std::vector<std::unique_ptr<Device>>> enumerate_devices() {
+    auto connected = windows::connected_monitors();
+    if (!connected) return std::unexpected(connected.error());
+
+    std::vector<std::unique_ptr<Device>> devices;
+    for (auto& [target, handle] : *connected) {
+        auto identity = windows::identify(target);
+        devices.push_back(
+            target.built_in
+                ? windows::make_laptop_panel(std::move(target.instance), std::move(identity))
+                : windows::make_external_monitor(std::move(*handle), std::move(target.instance),
+                                                 std::move(identity)));
     }
     return devices;
 }

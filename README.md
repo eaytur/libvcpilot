@@ -48,7 +48,8 @@ GCC 13 or Clang 19, or anything newer.
 ## What to know
 
 - **Laptop screens** support brightness only. Everything else returns
-  `not_supported`.
+  `not_supported`. This part has not been tested on a real laptop screen yet.
+  A screen that is turned off, for example by a closed lid, is not listed.
 - **WARNING: power commands can hang a monitor.** After `standby()` or
   `power_off()` some monitors cannot be woken by software, and some stop
   reacting even to their own button. Cut the monitor's power at the wall for a

@@ -7,11 +7,16 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <utility>
 #include <vector>
 
 // Simulated monitors, linked in place of a real backend.
 namespace vcpilot::fake {
+
+struct Write {
+    std::uint8_t code;
+    std::uint16_t value;
+    bool operator==(const Write&) const = default;
+};
 
 struct FakeMonitor {
     detail::Identity identity;
@@ -23,7 +28,7 @@ struct FakeMonitor {
     bool unplugged = false;  ///< Every call fails with monitor_gone.
 
     int calls = 0;
-    std::vector<std::pair<std::uint8_t, std::uint16_t>> writes;
+    std::vector<Write> writes;
     std::atomic<bool> busy = false;
     std::atomic<bool> overlapped = false;  ///< Two commands ran at the same time.
 };

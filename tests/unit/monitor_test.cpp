@@ -7,7 +7,7 @@
 #include <thread>
 
 using namespace vcpilot;
-using Writes = std::vector<std::pair<std::uint8_t, std::uint16_t>>;
+using Writes = std::vector<fake::Write>;
 
 namespace {
 

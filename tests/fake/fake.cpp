@@ -1,6 +1,7 @@
 #include "fake.hpp"
 
 #include <thread>
+#include <utility>
 
 namespace vcpilot::fake {
 namespace {
@@ -37,7 +38,7 @@ public:
     Result<void> write(std::uint8_t code, std::uint16_t value) override {
         const Call call(*monitor_);
         if (auto error = call.error()) return std::unexpected(*error);
-        monitor_->writes.emplace_back(code, value);
+        monitor_->writes.push_back({code, value});
         if (const auto found = monitor_->codes.find(code); found != monitor_->codes.end()) {
             found->second.current = value;
         }
@@ -83,8 +84,11 @@ std::shared_ptr<FakeMonitor> external_monitor(std::string serial) {
     monitor->capabilities =
         "(prot(monitor)type(lcd)model(U2720Q)cmds(01 02 03)"
         "vcp(10 12 60(0F 11 12) 62 D6(01 04 05))mccs_ver(2.1))";
-    monitor->codes = {{0x10, {75, 100}}, {0x12, {60, 100}}, {0x60, {0x0F, 0x12}},
-                      {0x62, {10, 50}},  {0xD6, {1, 5}}};
+    monitor->codes[0x10] = {75, 100};
+    monitor->codes[0x12] = {60, 100};
+    monitor->codes[0x60] = {0x0F, 0x12};
+    monitor->codes[0x62] = {10, 50};
+    monitor->codes[0xD6] = {1, 5};
     return monitor;
 }
 
@@ -92,7 +96,7 @@ std::shared_ptr<FakeMonitor> laptop_panel() {
     auto monitor = std::make_shared<FakeMonitor>();
     monitor->identity = {"LEN", "40A9", "", "", "panel"};
     monitor->kind = MonitorKind::built_in;
-    monitor->codes = {{0x10, {50, 100}}};
+    monitor->codes[0x10] = {50, 100};
     return monitor;
 }
 
